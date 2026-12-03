@@ -1,0 +1,8 @@
+{
+  "scope": {
+    "src/game.ts": "module",
+    "src/main.ts": "module",
+    "src/world.ts": "module"
+  },
+  "emitFallback": true
+}
