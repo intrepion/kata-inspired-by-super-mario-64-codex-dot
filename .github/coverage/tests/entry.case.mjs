@@ -36,4 +36,20 @@ test('delivery selection, focus loss, resume and camera controls reach the game 
  globalThis.innerWidth=720;globalThis.innerHeight=480;
  d.events.emit('resize');
  assert.deepEqual(canvas.dimensions,[720,480]);
+ // Camera shortcuts and right-hand jump/crouch keys are routed to the playing course.
+ d.lists['[data-course]'][2].onclick();step();
+ const angle=()=>canvas.attrs['aria-label'].split('; camera ')[1];
+ const startingAngle=angle();
+ d.events.emit('keydown',{code:'KeyE'});step();d.events.emit('keyup',{code:'KeyE'});
+ assert.notEqual(angle(),startingAngle);
+ d.events.emit('keydown',{code:'KeyC'});step();d.events.emit('keyup',{code:'KeyC'});
+ assert.equal(angle(),startingAngle);
+ const y=()=>Number(canvas.attrs['aria-label'].match(/Pip position [^,]+, ([^,]+)/)[1]);
+ const startHeight=y();
+ assert.equal(d.events.emit('keydown',{code:'AltRight'}).defaultPrevented,true);step();
+ assert.ok(y()>startHeight);
+ d.events.emit('keyup',{code:'AltRight'});
+ d.events.emit('keydown',{code:'ShiftRight'});step();
+ assert.equal(d.id('move').textContent,'Crouch');
+ d.events.emit('keyup',{code:'ShiftRight'});
 });
