@@ -1,23 +1,39 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {mount} from './dom.mjs';
+import {Game} from '../../../src/game.ts';
+import {beacons} from '../../../src/world.ts';
+import {mockCameraHit} from './three.mjs';
 test('delivery selection, focus loss, resume and camera controls reach the game loop', async()=>{
  const d=mount({course:[0,1,2],denyRead:true});
  await import('../../../src/main.ts');
  assert.match(d.id('panel').innerHTML,/Choose a delivery/);
+ d.events.emit('keydown',{code:'Escape',repeat:false});
+ assert.match(d.id('panel').innerHTML,/Choose a delivery/);
  const canvas=d.id('scene').children[0];
  assert.equal(canvas.dpr,2);
+ for(let i=0;i<12;i++)d.frames.shift()(performance.now()+100*(i+1));
+ assert.ok(canvas.cameraDistance>9);
+ mockCameraHit(4);let wallTime=performance.now()+1200;
+ for(let i=0;i<12;i++)d.frames.shift()(wallTime+=100);
+ assert.ok(canvas.cameraDistance<4,'camera moves inside the first wall hit');
+ mockCameraHit(.5);
+ for(let i=0;i<12;i++)d.frames.shift()(wallTime+=100);
+ assert.ok(canvas.cameraDistance>9,'too-close ray hits do not trap the camera');
+ mockCameraHit(null);
  d.lists['[data-course]'][1].onclick();
  assert.equal(canvas.focused,true);
  assert.equal(d.id('panel').classList.contains('hidden'),true);
- let now=performance.now();
+ let now=wallTime;
  const step=()=>d.frames.shift()(now+=100);
  step();
  assert.match(d.id('mission').innerHTML,/DELIVERY 02/);
  const original=canvas.attrs['aria-label'];
  d.events.emit('keydown',{code:'KeyW'});
+ d.events.emit('keydown',{code:'KeyW',repeat:true});
  step();step();
  assert.notEqual(canvas.attrs['aria-label'],original);
  d.events.emit('blur');
  assert.match(d.id('panel').innerHTML,/TAKE A BREATHER/);
+ d.events.emit('blur');
  const frozen=canvas.attrs['aria-label'];
  step();step();
  assert.equal(canvas.attrs['aria-label'],frozen);
@@ -26,6 +42,7 @@ test('delivery selection, focus loss, resume and camera controls reach the game 
  canvas.emit('pointerdown',{clientX:0,clientY:0,pointerId:5});
  canvas.emit('pointermove',{clientX:35,clientY:12});
  canvas.emit('pointerup');
+ canvas.emit('pointermove',{clientX:70,clientY:90});
  assert.equal(canvas.captured,5);
  assert.equal(canvas.emit('wheel',{deltaY:70}).defaultPrevented,true);
  step();
@@ -52,4 +69,37 @@ test('delivery selection, focus loss, resume and camera controls reach the game 
  d.events.emit('keydown',{code:'ShiftRight'});step();
  assert.equal(d.id('move').textContent,'Crouch');
  d.events.emit('keyup',{code:'ShiftRight'});
+ // Exercise render poses and delivery completion with a near-goal physics fixture.
+ const originalStep=Game.prototype.step;
+ let run;
+ Game.prototype.step=function(...args){run=this;return originalStep.apply(this,args);};
+ try {
+  d.events.emit('keydown',{code:'KeyQ'});step();d.events.emit('keyup',{code:'KeyQ'});
+  assert.notEqual(angle(),startingAngle);
+  d.events.emit('keydown',{code:'ArrowDown'});step();d.events.emit('keyup',{code:'ArrowDown'});
+  d.events.emit('keydown',{code:'ArrowUp'});step();d.events.emit('keyup',{code:'ArrowUp'});
+  for(const [mode,pose] of [['Ground pound',()=>Math.PI/6],['Backflip',()=>-run.time*10],['Triple jump',()=>run.time*9]]){
+   Object.assign(run,{y:4,vy:0,grounded:false,mode});
+   step();
+   assert.equal(canvas.pose,pose(),mode+' gets its expected rotation');
+  }
+  const goal=beacons[2];
+  Object.assign(run,{x:goal.x,y:goal.y-.8,z:goal.z,grounded:true,vy:0,vx:0,vz:0,bell:true,mode:'Idle'});
+  step();
+  assert.match(d.id('panel').innerHTML,/DELIVERY COMPLETE/);
+  assert.match(d.id('panel').innerHTML,/Your progress is saved/);
+  assert.deepEqual([...d.saved.values()].map(JSON.parse),[{version:1,earned:[2]}]);
+  d.events.emit('keydown',{code:'Escape',repeat:false});
+  assert.match(d.id('panel').innerHTML,/DELIVERY COMPLETE/);
+  d.id('post').onclick();
+  assert.match(d.id('panel').innerHTML,/Ring the high bell<span>◆/);
+  d.lists['[data-course]'][2].onclick();
+  d.denyWrite();
+  Object.assign(run,{x:goal.x,y:goal.y-.8,z:goal.z,grounded:true,vy:0,bell:true});
+  step();
+  assert.match(d.id('panel').innerHTML,/Storage unavailable/);
+  d.id('again').onclick();
+  assert.equal(d.id('panel').classList.contains('hidden'),true);
+  assert.equal(run.finished,false);
+ } finally { Game.prototype.step=originalStep; }
 });

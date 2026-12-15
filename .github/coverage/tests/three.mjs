@@ -22,17 +22,25 @@ class Thing {
  updateProjectionMatrix(){}
  computeVertexNormals(){}
 }
+class Capsule extends Thing {}
+let hitDistance=null;
+export function mockCameraHit(distance){hitDistance=distance;}
 class Ray {
  ray={intersectPlane:(_p,v)=>v.set(0,0,0)};
  set(){}
  setFromCamera(){}
- intersectObjects(){return [];}
+ intersectObjects(){return hitDistance===null?[]:[{distance:hitDistance}];}
 }
 export class WebGLRenderer{
  domElement=globalThis.__testDOM(); shadowMap={};
  setPixelRatio(n){this.domElement.dpr=n;}
  setSize(w,h){this.domElement.dimensions=[w,h];}
- render(){this.domElement.drawn=(this.domElement.drawn??0)+1;}
+ render(scene,camera){
+  this.domElement.drawn=(this.domElement.drawn??0)+1;
+  const rider=scene.children.find(o=>o.children.some(mesh=>mesh.geometry instanceof Capsule));
+  this.domElement.pose=rider.rotation.x;
+  this.domElement.cameraDistance=camera.position.distanceTo(rider.position.clone().addScaledVector(new Vec(0,1,0),1));
+ }
 }
 export const Vector2=Vec,Vector3=Vec,Raycaster=Ray,MathUtils={clamp:(n,l,h)=>Math.max(l,Math.min(h,n))},DoubleSide=2,PCFSoftShadowMap=2,SRGBColorSpace='srgb';
-export const Scene=Thing,Color=Thing,Fog=Thing,OrthographicCamera=Thing,PerspectiveCamera=Thing,HemisphereLight=Thing,DirectionalLight=Thing,Group=Thing,MeshStandardMaterial=Thing,Mesh=Thing,BoxGeometry=Thing,SphereGeometry=Thing,RingGeometry=Thing,MeshBasicMaterial=Thing,Plane=Thing,IcosahedronGeometry=Thing,CylinderGeometry=Thing,TorusGeometry=Thing,OctahedronGeometry=Thing,CapsuleGeometry=Thing,ConeGeometry=Thing,CircleGeometry=Thing;
+export const Scene=Thing,Color=Thing,Fog=Thing,OrthographicCamera=Thing,PerspectiveCamera=Thing,HemisphereLight=Thing,DirectionalLight=Thing,Group=Thing,MeshStandardMaterial=Thing,Mesh=Thing,BoxGeometry=Thing,SphereGeometry=Thing,RingGeometry=Thing,MeshBasicMaterial=Thing,Plane=Thing,IcosahedronGeometry=Thing,CylinderGeometry=Thing,TorusGeometry=Thing,OctahedronGeometry=Thing,CapsuleGeometry=Capsule,ConeGeometry=Thing,CircleGeometry=Thing;
