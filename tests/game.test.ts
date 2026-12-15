@@ -200,3 +200,58 @@ test("authored western ramp joins the summit plateau without a collision lip", (
   assert.ok(g.z < -12);
   assert.ok(g.y >= 3);
 });
+
+test("slow movement breaks the triple-jump chain after a landing", () => {
+  const g = new Game();
+  assert.equal(g.terrain, platforms);
+  g.enter(0);
+  Object.assign(g, {chain: 2, landAge: .05, vx: 2});
+  tick(g, 1, {x: 1, jump: true});
+  assert.equal(g.chain, 1);
+  assert.equal(g.mode, "Jump");
+  assert.ok(g.vy > 9 && g.vy < 10);
+});
+
+test("pillar edges stop motion on either horizontal axis and expose the outward normal", () => {
+  const pillar = {x: 0, z: 5, w: 2, d: 2, y: 3, h: 5, color: 0};
+  const approaches = [
+    {pos: [-1.46, 5], velocity: [9,0], nx: -1, nz: 0, coordinate: -1.42},
+    {pos: [1.46, 5], velocity: [-9,0], nx: 1, nz: 0, coordinate: 1.42},
+    {pos: [0,3.54], velocity: [0,9], nx: 0, nz: -1, coordinate: 3.58},
+    {pos: [0,6.46], velocity: [0,-9], nx: 0, nz: 1, coordinate: 6.42},
+  ] as const;
+  for (const {pos,velocity,nx,nz,coordinate} of approaches) {
+    const g = make([floor,pillar]);
+    Object.assign(g,{x:pos[0],z:pos[1],vx:velocity[0],vz:velocity[1]});
+    tick(g,1,{x:Math.sign(velocity[0]),z:Math.sign(velocity[1])});
+    assert.equal(g.nx,nx);
+    assert.equal(g.nz,nz);
+    assert.equal(g.wallAge,0);
+    assert.equal(nx ? g.vx : g.vz,0);
+    assert.ok(Math.abs((nx ? g.x : g.z)-coordinate)<1e-8);
+  }
+});
+
+test("a defeated enemy cannot cause a second stomp or contact damage", () => {
+  const g=make();
+  const enemy=g.enemy(0);
+  Object.assign(g,{x:enemy.x,z:enemy.z,y:1.4,vy:-4,grounded:false});
+  tick(g,1);
+  assert.equal(g.defeated.has(0),true);
+  assert.equal(g.mode,"Stomp");
+  Object.assign(g,{x:enemy.x,z:enemy.z,y:0,vy:0,grounded:true});
+  tick(g,1);
+  assert.equal(g.health,4);
+  assert.equal(g.hurt,0);
+  assert.equal(g.defeated.size,1);
+});
+
+test("reclaiming the same available beacon does not duplicate progress", () => {
+  const g=new Game(undefined,{version:1,earned:[1]});
+  g.enter(1);
+  g.collected=new Set([0,1,2,3,4,5,6,7]);
+  Object.assign(g,{x:0,y:0,z:8});
+  tick(g,1);
+  assert.equal(g.finished,true);
+  assert.deepEqual(g.save().earned,[1]);
+});
